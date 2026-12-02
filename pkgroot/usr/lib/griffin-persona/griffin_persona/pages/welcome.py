@@ -65,11 +65,11 @@ class WelcomePage(QWidget):
 
         outer.addWidget(self._explainer(
             "Persona — you're using it right now",
-            "Griffin starts with Persona: the tool for defining your own workflows instead "
-            "of accepting a one-size-fits-all setup. Every page in this app — General, "
-            "Windows Compatibility, GPU & Drivers, Audio, Gaming, Creative, Storage, "
-            "Development — is a piece of persona you opt into. Nobody else's idea of what "
-            "your computer is for gets forced onto you."
+            "Griffin Persona starts with ready-to-use presets: Gaming, Streaming, "
+            "Production, General, and Developer. Choose one or combine any number to "
+            "create a Mixed persona. Griffin selects the matching apps and drivers for "
+            "your workflow and detected graphics hardware, then previews every change "
+            "before applying it."
         ))
 
         outer.addWidget(self._explainer(
@@ -153,7 +153,8 @@ class WelcomePage(QWidget):
 
         outer.addWidget(self._explainer(
             "What you'll find in Persona specifically",
-            "• Personas — save named workflows that mix components from any section\n"
+            "• Personas — choose Gaming, Streaming, Production, General, or Developer; "
+            "combine any of them into a Mixed persona\n"
             "• General — browsers and everyday apps for a good default desktop\n"
             "• Windows Compatibility — Wine, Proton, DXVK and the launchers that use them\n"
             "• GPU & Drivers — vendor-specific profiles you preview before applying\n"
