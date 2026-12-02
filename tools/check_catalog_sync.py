@@ -28,7 +28,6 @@ def collect_components() -> list[packages.Component]:
     comps: list[packages.Component] = []
     for group in packages.GPU_PROFILES.values():
         comps.extend(group)
-    comps.extend(packages.NVIDIA_LAPTOP_COMPONENTS)
     comps.extend(packages.WIN_CORE)
     comps.extend(packages.WIN_RUNNERS)
     comps.extend(packages.WIN_RUNTIME_RECOMMENDED)
@@ -36,8 +35,6 @@ def collect_components() -> list[packages.Component]:
     comps.extend(packages.WIN_LAUNCHERS)
     comps.extend(packages.AUDIO_COMPONENTS)
     comps.extend(packages.GAMING_COMPONENTS)
-    comps.extend(packages.CREATIVE_COMPONENTS)
-    comps.extend(packages.GENERAL_COMPONENTS)
     comps.extend(packages.STORAGE_COMPONENTS)
     comps.extend(packages.DEV_COMPONENTS)
     comps.append(packages.VKMARK_COMPONENT)
