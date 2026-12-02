@@ -69,13 +69,14 @@ Audio pages too. Also want a coding environment on the same machine? Add
 Development. None of it is mutually exclusive, and none of it is forced;
 the computer ends up shaped like whatever you actually told it to be.
 
-The **Personas** page lets you save any number of named workflows and mix
-components from across the app. Saved workflows are per-user; applying one
-records it as the active persona and, when Kernel Auto-tune is installed,
-adds its identity and selected component IDs to
-`/etc/kernel-autotune/state.json`. Griffin Persona also keeps a system-wide
-copy so the active workflow remains recorded if Kernel Auto-tune later
-regenerates its own state file.
+The **Personas** page provides five built-in presets: **Gaming**,
+**Streaming**, **Production**, **General**, and **Developer**. Pick one or
+combine any number; choosing multiple presets creates a **Mixed** persona
+whose app and driver selections are combined without duplicates. GPU packages
+are chosen for detected graphics vendors. The page previews the resulting
+setup before applying it. Griffin Persona records the active selection and,
+when Kernel Auto-tune is installed, adds it to
+`/etc/kernel-autotune/state.json`.
 
 ## Why this exists
 

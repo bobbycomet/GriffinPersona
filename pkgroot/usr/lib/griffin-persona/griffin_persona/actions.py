@@ -25,7 +25,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import detect, persona_store, state
+from . import detect, state
 from .packages import Component
 from .privileged import run_privileged_streaming
 
@@ -192,12 +192,6 @@ def apply_plan(plan: Plan, on_line=None, wine_prefix: str | None = None) -> tupl
         if not result.ok:
             emit(f"FAILED: {result.error}")
             ok = False
-        else:
-            try:
-                persona_store.mark_active(plan.active_persona["id"])
-            except (OSError, ValueError) as error:
-                emit(f"FAILED to update this user's active persona record: {error}")
-                ok = False
     elif plan.active_persona:
         emit("Active persona was not updated because one or more selected changes failed.")
 
