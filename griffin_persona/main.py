@@ -17,6 +17,7 @@ from .pages.diagnostics import DiagnosticsPage
 from .pages.gaming import GamingPage
 from .pages.general import GeneralPage
 from .pages.gpu_drivers import GpuDriversPage
+from .pages.personas import PersonasPage
 from .pages.storage import StoragePage
 from .pages.welcome import WelcomePage
 from .pages.windows_compat import WindowsCompatPage
@@ -27,6 +28,7 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 
 NAV_ITEMS = [
     "Welcome",
+    "Personas",
     "General",
     "Windows Compatibility",
     "GPU & Drivers",
@@ -53,7 +55,8 @@ class MainWindow(QMainWindow):
             QListWidgetItem(name, self.sidebar)
 
         self.stack = QStackedWidget()
-        self.stack.addWidget(scrollable(WelcomePage(on_get_started=self._go_to_windows_compat)))
+        self.stack.addWidget(scrollable(WelcomePage(on_get_started=self._go_to_personas)))
+        self.stack.addWidget(scrollable(PersonasPage()))
         self.stack.addWidget(scrollable(GeneralPage()))
         self.stack.addWidget(scrollable(WindowsCompatPage()))
         self.stack.addWidget(scrollable(GpuDriversPage()))
@@ -75,8 +78,8 @@ class MainWindow(QMainWindow):
 
         self.statusBar().showMessage("Ready")
 
-    def _go_to_windows_compat(self):
-        self.sidebar.setCurrentRow(NAV_ITEMS.index("Windows Compatibility"))
+    def _go_to_personas(self):
+        self.sidebar.setCurrentRow(NAV_ITEMS.index("Personas"))
 
 
 def main() -> int:

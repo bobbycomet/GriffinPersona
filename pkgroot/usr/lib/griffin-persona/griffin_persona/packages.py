@@ -161,7 +161,6 @@ WIN_RUNTIME_RECOMMENDED: list[Component] = [
 ]
 
 WIN_RUNTIME_OPTIONAL: list[Component] = [
-    Component("rt_vkd3d", "VKD3D-Proton", "Translates Direct3D 12 to Vulkan, for DX12 titles."),
     Component("rt_dotnet48", "dotnet48", "Older .NET runtime some installers still need.", user_action="winetricks:dotnet48"),
     Component("rt_d3dx9", "d3dx9", "Legacy DirectX 9 component libraries.", user_action="winetricks:d3dx9"),
     Component("rt_xact", "xact", "DirectX audio engine used by some older titles.", user_action="winetricks:xact"),
@@ -450,3 +449,30 @@ DIAGNOSTIC_CHECK_IDS = [
     ("gpu_driver", "GPU driver present"),
     ("hw_accel", "Hardware acceleration (VAAPI)"),
 ]
+
+
+PERSONA_COMPONENT_GROUPS: dict[str, list[Component]] = {
+    "GPU & Drivers": [component for group in GPU_PROFILES.values() for component in group]
+    + NVIDIA_LAPTOP_COMPONENTS + [VKMARK_COMPONENT],
+    "Windows Compatibility": WIN_CORE + WIN_RUNNERS + WIN_RUNTIME_RECOMMENDED
+    + WIN_RUNTIME_OPTIONAL + WIN_LAUNCHERS,
+    "Audio": AUDIO_COMPONENTS,
+    "Gaming": GAMING_COMPONENTS + RETRO_EMULATION_COMPONENTS,
+    "Creative": CREATIVE_COMPONENTS,
+    "Storage & Reliability": STORAGE_COMPONENTS,
+    "Development": DEV_COMPONENTS,
+    "General": GENERAL_COMPONENTS,
+}
+
+
+def all_components() -> list[Component]:
+    """Return each component once, in the order shown by persona groups."""
+    components = [
+        component
+        for group in PERSONA_COMPONENT_GROUPS.values()
+        for component in group
+    ]
+    ids = [component.id for component in components]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Component IDs must be unique across persona groups.")
+    return components

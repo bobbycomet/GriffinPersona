@@ -31,6 +31,7 @@ SYSTEM_STATE_DIR = Path("/var/lib/griffin-postinstall")
 HISTORY_FILE = SYSTEM_STATE_DIR / "history.json"
 HW_CHANGED_FLAG = SYSTEM_STATE_DIR / "hw-changed"
 DIAGNOSTICS_SNAPSHOT = SYSTEM_STATE_DIR / "last-diagnostics.json"
+ACTIVE_PERSONA_FILE = SYSTEM_STATE_DIR / "active-persona.json"
 
 
 def user_config_dir() -> Path:
@@ -91,3 +92,13 @@ def read_diagnostics_snapshot() -> dict | None:
         return json.loads(DIAGNOSTICS_SNAPSHOT.read_text())
     except (json.JSONDecodeError, OSError):
         return None
+
+
+def read_active_persona() -> dict | None:
+    if not ACTIVE_PERSONA_FILE.exists():
+        return None
+    try:
+        data = json.loads(ACTIVE_PERSONA_FILE.read_text())
+    except (json.JSONDecodeError, OSError):
+        return None
+    return data if isinstance(data, dict) else None

@@ -4,7 +4,7 @@ check_catalog_sync.py — maintainer/CI tool, NOT shipped inside the .deb.
 
 Run this after touching packages.py or catalog.json:
 
-    PYTHONPATH=pkgroot/usr/lib/griffin-persona python3 tools/check_catalog_sync.py
+    PYTHONPATH=. python3 tools/check_catalog_sync.py
 
 It walks every Component in packages.py, collects every literal apt package
 name and every repo_id/app_id referenced through PRIVILEGED_USER_ACTIONS,
@@ -25,20 +25,7 @@ from griffin_persona import actions, catalog, packages
 
 
 def collect_components() -> list[packages.Component]:
-    comps: list[packages.Component] = []
-    for group in packages.GPU_PROFILES.values():
-        comps.extend(group)
-    comps.extend(packages.WIN_CORE)
-    comps.extend(packages.WIN_RUNNERS)
-    comps.extend(packages.WIN_RUNTIME_RECOMMENDED)
-    comps.extend(packages.WIN_RUNTIME_OPTIONAL)
-    comps.extend(packages.WIN_LAUNCHERS)
-    comps.extend(packages.AUDIO_COMPONENTS)
-    comps.extend(packages.GAMING_COMPONENTS)
-    comps.extend(packages.STORAGE_COMPONENTS)
-    comps.extend(packages.DEV_COMPONENTS)
-    comps.append(packages.VKMARK_COMPONENT)
-    return comps
+    return packages.all_components()
 
 
 def main() -> int:

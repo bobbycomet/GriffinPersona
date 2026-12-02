@@ -94,12 +94,13 @@ _LAPTOP_CHASSIS_TYPES = {8, 9, 10, 11, 14, 31, 32}
 
 def read_kernel_autotune_state() -> dict | None:
     """
-    Reads /etc/kernel-autotune/state.json if present. This file is written
-    and owned by Kernel Auto-tune, not by Griffin Persona -- read-only here.
-    Used purely to (a) trust an already-known device_type rather than
-    re-detecting it, and (b) show the person that the system already knows
-    their machine (hostname, kernel, CPU, GPU, driver) on the GPU & Drivers
-    page, which is a trust-building display, not something this app acts on.
+    Reads /etc/kernel-autotune/state.json if present. Kernel Auto-tune owns
+    the hardware/tuning fields; Griffin Persona writes only its
+    ``active_persona`` member when a saved workflow is applied. Kernel
+    Auto-tune may drop that extra member when it regenerates the file, so
+    Griffin also keeps the active persona in its own system state directory.
+    The remaining fields are used to trust an already-known device_type and
+    to show the person what the system already knows about their machine.
     """
     if not KERNEL_AUTOTUNE_STATE_PATH.exists():
         return None

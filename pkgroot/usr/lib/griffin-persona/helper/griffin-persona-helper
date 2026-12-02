@@ -108,6 +108,18 @@ def validate_packages(packages: list[str]) -> list[str]:
     return packages
 
 
+def installed_packages(packages: list[str]) -> set[str]:
+    installed = set()
+    for package in packages:
+        result = subprocess.run(
+            ["dpkg-query", "-W", "-f=${db:Status-Abbrev}", package],
+            capture_output=True, text=True, timeout=15,
+        )
+        if result.returncode == 0 and result.stdout.startswith("ii "):
+            installed.add(package)
+    return installed
+
+
 def record_history(entry: dict) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     history = []
@@ -124,12 +136,18 @@ def record_history(entry: dict) -> None:
 
 def op_apt_install(req: dict, log: list[str]) -> None:
     packages = validate_packages(req.get("packages", []))
+    already_installed = installed_packages(packages)
     needs_i386 = any(p.endswith(":i386") for p in packages)
     if needs_i386:
         sh(["dpkg", "--add-architecture", "i386"], log)
     sh(["apt-get", "update"], log, timeout=300)
     sh(["apt-get", "install", "-y"] + packages, log, timeout=1800)
-    record_history({"action": "apt_install", "packages": packages, "label": req.get("label", "")})
+    record_history({
+        "action": "apt_install",
+        "packages": packages,
+        "new_packages": sorted(set(packages) - already_installed),
+        "label": req.get("label", ""),
+    })
 
 
 def op_apt_remove(req: dict, log: list[str]) -> None:
@@ -261,6 +279,8 @@ def op_add_repo_and_install(req: dict, log: list[str]) -> None:
     if repo_id not in REPO_CATALOG:
         raise HelperError(f"Unknown repo_id: {repo_id}")
     repo = REPO_CATALOG[repo_id]
+    already_installed = installed_packages(repo["packages"])
+    repo_list_preexisting = Path(repo["list_path"]).exists()
     sh(["apt-get", "install", "-y", "ca-certificates", "curl", "gnupg"], log, timeout=300)
 
     key_path = Path(repo["key_path"])
@@ -289,7 +309,13 @@ def op_add_repo_and_install(req: dict, log: list[str]) -> None:
 
     sh(["apt-get", "update"], log, timeout=300)
     sh(["apt-get", "install", "-y"] + repo["packages"], log, timeout=1800)
-    record_history({"action": "add_repo_and_install", "repo_id": repo_id, "label": req.get("label", "")})
+    record_history({
+        "action": "add_repo_and_install",
+        "repo_id": repo_id,
+        "repo_list_preexisting": repo_list_preexisting,
+        "new_packages": sorted(set(repo["packages"]) - already_installed),
+        "label": req.get("label", ""),
+    })
 
 
 def op_install_release_app(req: dict, log: list[str]) -> None:
@@ -326,6 +352,82 @@ def op_clear_hw_flag(req: dict, log: list[str]) -> None:
     log.append("Cleared hardware-changed flag.")
 
 
+def write_json_atomically(path: Path, data: dict, mode: int = 0o644) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+            json.dump(data, temporary, indent=2)
+            temporary.write("\n")
+        os.chmod(temporary_path, mode)
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path and temporary_path.exists():
+            temporary_path.unlink()
+
+
+def write_kernel_autotune_persona(path: Path, active: dict) -> bool:
+    if not path.exists():
+        return False
+    try:
+        autotune_state = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError) as error:
+        raise HelperError(f"Cannot update invalid Kernel Auto-tune state: {error}")
+    if not isinstance(autotune_state, dict):
+        raise HelperError("Kernel Auto-tune state.json must contain a JSON object.")
+
+    mode = path.stat().st_mode & 0o777
+    autotune_state["active_persona"] = active
+    write_json_atomically(path, autotune_state, mode)
+    return True
+
+
+def op_set_active_persona(req: dict, log: list[str]) -> None:
+    persona = req.get("persona")
+    if not isinstance(persona, dict):
+        raise HelperError("Persona details are required.")
+    persona_id = persona.get("id")
+    name = persona.get("name")
+    component_ids = persona.get("component_ids")
+    if not isinstance(persona_id, str) or not persona_id or len(persona_id) > 64:
+        raise HelperError("Invalid persona id.")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
+        raise HelperError("Persona name must be between 1 and 100 characters.")
+    if (
+        not isinstance(component_ids, list)
+        or not component_ids
+        or len(component_ids) > 256
+        or any(
+            not isinstance(component_id, str)
+            or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,79}", component_id)
+            for component_id in component_ids
+        )
+    ):
+        raise HelperError("Invalid persona component list.")
+
+    active = {
+        "id": persona_id,
+        "name": name.strip(),
+        "component_ids": list(dict.fromkeys(component_ids)),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    autotune_updated = write_kernel_autotune_persona(
+        Path("/etc/kernel-autotune/state.json"), active
+    )
+    write_json_atomically(STATE_DIR / "active-persona.json", active)
+    if autotune_updated:
+        log.append("Updated active_persona in /etc/kernel-autotune/state.json.")
+    else:
+        log.append(
+            "Kernel Auto-tune state.json is not present; saved the active persona "
+            "to Griffin Persona's system state instead."
+        )
+
+
 def op_rollback(req: dict, log: list[str]) -> None:
     """Undo a specific history entry by index (apt_install/add_repo_and_install only)."""
     index = req.get("history_index")
@@ -335,13 +437,44 @@ def op_rollback(req: dict, log: list[str]) -> None:
     if index is None or not (0 <= index < len(history)):
         raise HelperError("Invalid history index.")
     entry = history[index]
+    if entry.get("rolled_back"):
+        raise HelperError("This history entry has already been rolled back.")
+    new_packages = entry.get("new_packages")
+    if not isinstance(new_packages, list):
+        raise HelperError(
+            "This older history entry does not record which packages were newly installed; "
+            "refusing an unsafe rollback."
+        )
     if entry["action"] == "apt_install":
-        packages = validate_packages(entry["packages"])
-        sh(["apt-get", "remove", "-y"] + packages, log, timeout=600)
+        new_packages = validate_packages(new_packages) if new_packages else []
+        if new_packages:
+            sh(["apt-get", "remove", "-y"] + new_packages, log, timeout=600)
     elif entry["action"] == "add_repo_and_install":
         repo = REPO_CATALOG.get(entry["repo_id"])
-        if repo:
-            sh(["apt-get", "remove", "-y"] + repo["packages"], log, timeout=600)
+        if not repo:
+            raise HelperError(f"Unknown repo in history: {entry['repo_id']}")
+        invalid_packages = [
+            package for package in new_packages
+            if package not in repo["packages"] or not PKG_NAME_RE.fullmatch(package)
+        ]
+        if invalid_packages:
+            raise HelperError(f"Refusing unknown packages in repository history: {invalid_packages}")
+        if new_packages:
+            sh(["apt-get", "remove", "-y"] + new_packages, log, timeout=600)
+        related_entries = [
+            item for item in history
+            if item.get("action") == "add_repo_and_install"
+            and REPO_CATALOG.get(item.get("repo_id"), {}).get("list_path") == repo["list_path"]
+        ]
+        created_by_persona = (
+            bool(related_entries)
+            and related_entries[0].get("repo_list_preexisting") is False
+        )
+        another_active_install = any(
+            item is not entry and not item.get("rolled_back")
+            for item in related_entries
+        )
+        if created_by_persona and not another_active_install:
             Path(repo["list_path"]).unlink(missing_ok=True)
     else:
         raise HelperError(f"Don't know how to roll back action: {entry['action']}")
@@ -360,6 +493,7 @@ DISPATCH = {
     "install_release_app": op_install_release_app,
     "toggle_snap": op_toggle_snap,
     "clear_hw_flag": op_clear_hw_flag,
+    "set_active_persona": op_set_active_persona,
     "rollback": op_rollback,
 }
 
