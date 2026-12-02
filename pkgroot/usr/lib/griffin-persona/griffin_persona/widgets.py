@@ -8,6 +8,8 @@ Development) lives here once, instead of being re-implemented per page.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel,
@@ -83,7 +85,13 @@ class ApplyWorker(QThread):
     line = pyqtSignal(str)
     finished_ok = pyqtSignal(bool)
 
-    def __init__(self, plan, wine_prefix: str | None = None, parent=None):
+    def __init__(
+        self,
+        plan,
+        wine_prefix: str | None = None,
+        parent=None,
+        on_finished: Callable[[bool], None] | None = None,
+    ):
         super().__init__(parent)
         self.plan = plan
         self.wine_prefix = wine_prefix
@@ -112,6 +120,7 @@ class ApplyLogDialog(QDialog):
         self.close_button = QPushButton("Close")
         self.close_button.setEnabled(False)
         self.close_button.clicked.connect(self.accept)
+        self.on_finished = on_finished
         layout.addWidget(self.close_button)
 
         self.worker = ApplyWorker(plan, wine_prefix)
@@ -129,9 +138,16 @@ class ApplyLogDialog(QDialog):
         self.status_label.setObjectName("StatusOk" if ok else "StatusBad")
         self.status_label.setStyleSheet("")  # re-apply via objectName
         self.close_button.setEnabled(True)
+        if self.on_finished:
+            self.on_finished(ok)
 
 
-def confirm_and_apply(parent, plan, wine_prefix: str | None = None) -> None:
+def confirm_and_apply(
+    parent,
+    plan,
+    wine_prefix: str | None = None,
+    on_finished: Callable[[bool], None] | None = None,
+) -> None:
     """Show the 'here is exactly what will change' preview, then apply on confirm."""
     preview = actions.describe_plan(plan)
     dlg = QDialog(parent)
@@ -155,7 +171,7 @@ def confirm_and_apply(parent, plan, wine_prefix: str | None = None) -> None:
         apply_btn.setEnabled(False)
 
     if dlg.exec() == QDialog.DialogCode.Accepted:
-        log_dlg = ApplyLogDialog(plan, wine_prefix, parent)
+        log_dlg = ApplyLogDialog(plan, wine_prefix, parent, on_finished)
         log_dlg.start()
         log_dlg.exec()
 

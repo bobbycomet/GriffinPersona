@@ -69,6 +69,14 @@ Audio pages too. Also want a coding environment on the same machine? Add
 Development. None of it is mutually exclusive, and none of it is forced;
 the computer ends up shaped like whatever you actually told it to be.
 
+The **Personas** page lets you save any number of named workflows and mix
+components from across the app. Saved workflows are per-user; applying one
+records it as the active persona and, when Kernel Auto-tune is installed,
+adds its identity and selected component IDs to
+`/etc/kernel-autotune/state.json`. Griffin Persona also keeps a system-wide
+copy so the active workflow remains recorded if Kernel Auto-tune later
+regenerates its own state file.
+
 ## Why this exists
 
 Setting up a Linux machine properly, for gaming, for streaming, for
@@ -168,6 +176,10 @@ entirely.
 ---
 
 ## 🚀 Installation
+
+The GitHub Actions workflow builds an amd64 `.deb` and an x86_64 AppImage
+on pushes, pull requests, and manual runs. The resulting packages are
+available as the `griffin-persona-packages` workflow artifact.
 
 You can install the latest release via the terminal:
 

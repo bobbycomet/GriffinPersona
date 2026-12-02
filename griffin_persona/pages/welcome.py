@@ -153,6 +153,7 @@ class WelcomePage(QWidget):
 
         outer.addWidget(self._explainer(
             "What you'll find in Persona specifically",
+            "• Personas — save named workflows that mix components from any section\n"
             "• General — browsers and everyday apps for a good default desktop\n"
             "• Windows Compatibility — Wine, Proton, DXVK and the launchers that use them\n"
             "• GPU & Drivers — vendor-specific profiles you preview before applying\n"

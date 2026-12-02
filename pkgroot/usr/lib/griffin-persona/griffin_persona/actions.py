@@ -25,7 +25,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import detect, state
+from . import detect, persona_store, state
 from .packages import Component
 from .privileged import run_privileged_streaming
 
@@ -48,6 +48,23 @@ PRIVILEGED_USER_ACTIONS: dict[str, dict] = {
 }
 
 GITHUB_API = "https://api.github.com/repos/{repo}/releases/latest"
+UNPRIVILEGED_ACTIONS = {
+    "install_wine_ge",
+    "install_proton_ge",
+    "verify_proton_experimental",
+    "install_dxvk",
+    "apply_audio_latency_preset",
+    "export_profile_backup",
+    "repair:reset_prefix",
+}
+
+
+def _has_unprivileged_handler(action: str) -> bool:
+    return (
+        action in UNPRIVILEGED_ACTIONS
+        or action.startswith("winetricks:")
+        or action.startswith("flatpak:")
+    )
 
 
 @dataclass
@@ -56,10 +73,14 @@ class Plan:
     privileged_actions: list[dict] = field(default_factory=list)
     unprivileged: list[Component] = field(default_factory=list)
     needs_i386: bool = False
+    active_persona: dict | None = None
 
 
-def build_plan(components: list[Component]) -> Plan:
-    plan = Plan()
+def build_plan(
+    components: list[Component],
+    active_persona: dict | None = None,
+) -> Plan:
+    plan = Plan(active_persona=active_persona)
     for c in components:
         if c.packages:
             plan.packages.extend(c.packages)
@@ -67,11 +88,16 @@ def build_plan(components: list[Component]) -> Plan:
                 plan.needs_i386 = True
         elif c.user_action and c.user_action.startswith("set_nvidia_vaapi_backend:"):
             backend = c.user_action.split(":", 1)[1]
+            if backend not in ("egl", "direct"):
+                raise ValueError(f"Unsupported NVIDIA VA-API backend: {backend!r}")
             plan.privileged_actions.append(
                 {"action": "set_nvidia_vaapi_backend", "backend": backend, "label": c.name}
             )
         elif c.user_action and c.user_action.startswith("toggle_snap:"):
-            enable = c.user_action.split(":", 1)[1] == "on"
+            setting = c.user_action.split(":", 1)[1]
+            if setting not in ("on", "off"):
+                raise ValueError(f"Unsupported Snap setting: {setting!r}")
+            enable = setting == "on"
             plan.privileged_actions.append(
                 {"action": "toggle_snap", "enable": enable, "label": c.name}
             )
@@ -79,8 +105,12 @@ def build_plan(components: list[Component]) -> Plan:
             req = dict(PRIVILEGED_USER_ACTIONS[c.user_action])
             req["label"] = c.name
             plan.privileged_actions.append(req)
-        elif c.user_action:
+        elif c.user_action and _has_unprivileged_handler(c.user_action):
             plan.unprivileged.append(c)
+        else:
+            raise ValueError(
+                f"Component {c.id!r} has no supported package or action handler."
+            )
     plan.packages = sorted(set(plan.packages))
     return plan
 
@@ -111,6 +141,11 @@ def describe_plan(plan: Plan) -> str:
         lines.append(f"• {action.get('label', action['action'])} ({hint})")
     for c in plan.unprivileged:
         lines.append(f"• {c.name} — {c.description}")
+    if plan.active_persona:
+        lines.append(
+            f"• Record “{plan.active_persona['name']}” as the active persona"
+            " in Kernel Auto-tune state when available"
+        )
     if not lines:
         return "Nothing selected."
     return "\n".join(lines)
@@ -149,6 +184,22 @@ def apply_plan(plan: Plan, on_line=None, wine_prefix: str | None = None) -> tupl
         except Exception as e:  # noqa: BLE001
             emit(f"FAILED: {component.name}: {e}")
             ok = False
+
+    if plan.active_persona and ok:
+        request = {"action": "set_active_persona", "persona": plan.active_persona}
+        emit(f"Recording active persona: {plan.active_persona['name']}")
+        result = run_privileged_streaming(request, emit)
+        if not result.ok:
+            emit(f"FAILED: {result.error}")
+            ok = False
+        else:
+            try:
+                persona_store.mark_active(plan.active_persona["id"])
+            except (OSError, ValueError) as error:
+                emit(f"FAILED to update this user's active persona record: {error}")
+                ok = False
+    elif plan.active_persona:
+        emit("Active persona was not updated because one or more selected changes failed.")
 
     return ok, log
 

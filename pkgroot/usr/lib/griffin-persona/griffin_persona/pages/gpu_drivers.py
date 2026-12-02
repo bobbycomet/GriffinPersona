@@ -249,12 +249,33 @@ class GpuDriversPage(QWidget):
 
     def _rollback(self):
         history = state.read_history()
-        if not history:
-            QMessageBox.information(self, "Rollback", "No recorded changes to roll back yet.")
+        reversible = [
+            (index, entry)
+            for index, entry in enumerate(history)
+            if isinstance(entry, dict)
+            and entry.get("action") in ("apt_install", "add_repo_and_install")
+            and isinstance(entry.get("new_packages"), list)
+            and not entry.get("rolled_back")
+            and (
+                entry.get("action") != "add_repo_and_install"
+                or isinstance(entry.get("repo_list_preexisting"), bool)
+            )
+        ]
+        if not reversible:
+            QMessageBox.information(
+                self,
+                "Rollback",
+                "No safely reversible changes are recorded. Older entries without "
+                "package-origin data and actions that cannot be undone are omitted.",
+            )
             return
         combo = QComboBox()
-        for i, entry in enumerate(history):
-            combo.addItem(f"{i}: {entry.get('label') or entry.get('action')} ({entry.get('timestamp', '')[:19]})")
+        for index, entry in reversible:
+            combo.addItem(
+                f"{entry.get('label') or entry.get('action')} "
+                f"({entry.get('timestamp', '')[:19]})",
+                index,
+            )
         box = QMessageBox(self)
         box.setWindowTitle("Rollback")
         box.setText("Pick a recorded change to undo:")
@@ -264,6 +285,6 @@ class GpuDriversPage(QWidget):
         box.exec()
         if box.clickedButton() == undo_btn:
             from ..privileged import run_privileged
-            index = combo.currentIndex()
+            index = combo.currentData()
             result = run_privileged({"action": "rollback", "history_index": index})
             self._log(result.log or result.error)

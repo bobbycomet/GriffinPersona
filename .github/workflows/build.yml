@@ -1,0 +1,98 @@
+name: Build packages
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev file
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Run checks
+        run: |
+          python -m unittest discover -s tests -v
+          PYTHONPATH=. python tools/check_catalog_sync.py
+
+      - name: Build Debian package
+        run: |
+          chmod +x tools/build_deb.sh
+          tools/build_deb.sh dist
+
+      - name: Build AppImage
+        run: |
+          pyinstaller --noconfirm --clean --onedir \
+            --name griffin-persona \
+            --collect-all PyQt6 \
+            --add-data "$GITHUB_WORKSPACE/catalog.json:." \
+            --add-data "$GITHUB_WORKSPACE/griffin_persona/assets:griffin_persona/assets" \
+            run.py
+
+          mkdir -p AppDir/usr/lib/griffin-persona/app
+          mkdir -p AppDir/usr/lib/griffin-persona/helper
+          mkdir -p AppDir/usr/share/applications
+          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -a dist/griffin-persona/. AppDir/usr/lib/griffin-persona/app/
+          cp catalog.json AppDir/usr/lib/griffin-persona/catalog.json
+          cp helper/griffin-persona-helper AppDir/usr/lib/griffin-persona/helper/
+          chmod 0755 AppDir/usr/lib/griffin-persona/helper/griffin-persona-helper
+          cp griffin_persona/assets/griffin_persona.png AppDir/griffin-persona.png
+          cp griffin_persona/assets/griffin_persona.png \
+            AppDir/usr/share/icons/hicolor/256x256/apps/griffin-persona.png
+
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          HERE=$(dirname "$(readlink -f "$0")")
+          export GRIFFIN_PERSONA_HELPER="$HERE/usr/lib/griffin-persona/helper/griffin-persona-helper"
+          exec "$HERE/usr/lib/griffin-persona/app/griffin-persona" "$@"
+          EOF
+          chmod 0755 AppDir/AppRun
+
+          cat > AppDir/griffin-persona.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Griffin Persona
+          Comment=Build and apply named Griffin Linux workflows
+          Exec=AppRun
+          Icon=griffin-persona
+          Terminal=false
+          Categories=System;
+          EOF
+          cp AppDir/griffin-persona.desktop AppDir/usr/share/applications/
+
+          curl --fail --location --silent --show-error \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            --output appimagetool-x86_64.AppImage
+          chmod 0755 appimagetool-x86_64.AppImage
+          ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run \
+            AppDir dist/GriffinPersona-x86_64.AppImage
+          file dist/GriffinPersona-x86_64.AppImage
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: griffin-persona-packages
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
