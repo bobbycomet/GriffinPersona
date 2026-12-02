@@ -1,0 +1,20 @@
+#!/bin/sh
+
+HERE=$(dirname "$(readlink -f "$0")")
+EXTRACTED_DIR=
+case "${HERE##*/}" in
+    appimage_extracted_*) EXTRACTED_DIR=$HERE ;;
+esac
+
+cleanup() {
+    status=$?
+    trap - EXIT
+    if [ -n "$EXTRACTED_DIR" ]; then
+        rm -rf -- "$EXTRACTED_DIR" || status=$?
+    fi
+    exit "$status"
+}
+trap cleanup EXIT
+
+export GRIFFIN_PERSONA_HELPER="$HERE/usr/lib/griffin-persona/helper/griffin-persona-helper"
+"$HERE/usr/lib/griffin-persona/app/griffin-persona" "$@"
